@@ -92,6 +92,41 @@ brchms-authz repl
 - `unassign <userId> <roleId> [-o <orgId>]`
 - `assignments <userId>` — List all role bindings for the user.
 
+### Users
+Wraps the Strapi users-permissions `/api/users` endpoints using the admin JWT.
+Identifiers accept a numeric id, `documentId`, email, or username interchangeably.
+
+- `user list [-e <email>] [-u <username>] [-n <name>] [--confirmed true|false]
+  [--blocked true|false] [--populate role] [--sort createdAt:desc]
+  [--page N] [--page-size N]` — Paged, filterable table of users.
+- `user get <identifier> [--populate role] [--with-roles]` — Full user details;
+  `--with-roles` also fetches the user's authorization-role assignments.
+- `user create -e <email> -u <username> -p <password> [--firstname] [--surname]
+  [--role <pluginRoleId>] [--confirmed] [--blocked]` or `user create --file user.json`.
+- `user update <identifier> [-e] [-u] [-p] [--firstname] [--surname]
+  [--role <pluginRoleId>] [--confirmed true|false] [--blocked true|false]` or
+  `--file patch.json`.
+- `user delete <identifier> [-y|--yes]` — Prompts unless `--yes`.
+- `user block <identifier>` / `user unblock <identifier>` — Shortcuts.
+- `user search <term> [--page-size N]` — Contains-match across email, username,
+  firstname, and surname.
+
+> The admin JWT must come from a super-admin account (full users-permissions
+> privileges). If you see `403 Forbidden`, grant the Authenticated role the
+> `find / findOne / create / update / delete` permissions on the `User`
+> collection in Strapi admin → Settings → Users & Permissions → Roles.
+
+Examples:
+
+```bash
+brchms-authz user list -e @example.com --page-size 50
+brchms-authz user get alice@example.com --with-roles
+brchms-authz user create -e bob@example.com -u bob -p 'Secret123!' --confirmed
+brchms-authz user update bob --blocked true
+brchms-authz user search smith
+brchms-authz user delete 42 --yes
+```
+
 ### Diagnostic
 - `self-test` — Full decision explanation: allowed/reason/applied roles/
   resolved fields/super-principal status.

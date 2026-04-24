@@ -9,6 +9,10 @@ import chalk from 'chalk';
 import { loadState } from '../state';
 import { pass, fail, info } from '../output';
 
+class ReplExitSignal extends Error {
+  constructor(public code: number) { super(`repl-exit-${code}`); }
+}
+
 function prompt(): string {
   const s = loadState();
   const admin = s.adminUser?.email || 'anon';
@@ -50,42 +54,75 @@ export function registerReplCommand(program: Command, buildProgram: () => Comman
       info(`BRCHMS Authorization REPL  (type "help" for commands, "exit" to quit)`);
       info(`Base URL: ${state.baseUrl}`);
 
-      const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: prompt() });
-      rl.prompt();
+      /**
+       * Read a single line with a fresh readline interface so that we can
+       * fully tear it down before running a command. This is required because
+       * `@inquirer/prompts` (used by some commands for password entry) takes
+       * over stdin — if a long-lived readline is still attached, keystrokes
+       * are duplicated into the REPL buffer and treated as bogus commands,
+       * and inquirer's teardown triggers our readline's 'close' handler.
+       */
+      function readOnce(): Promise<string | null> {
+        return new Promise((resolve) => {
+          const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+          let answered = false;
+          rl.question(prompt(), (line) => {
+            answered = true;
+            rl.close();
+            resolve(line);
+          });
+          rl.on('close', () => {
+            if (!answered) resolve(null); // Ctrl-D
+          });
+        });
+      }
 
-      rl.on('line', async (raw) => {
+      // Main loop
+      for (;;) {
+        const raw = await readOnce();
+        if (raw === null) break; // EOF
         const line = raw.trim();
-        if (!line) { rl.setPrompt(prompt()); rl.prompt(); return; }
-        if (line === 'exit' || line === 'quit') { rl.close(); return; }
+        if (!line) continue;
+        if (line === 'exit' || line === 'quit') break;
         if (line === 'help') {
           console.log(chalk.bold('REPL commands:'));
-          console.log('  whoami, logout, impersonate <user>, unimpersonate');
+          console.log('  whoami, logout, login [--email <e>], impersonate <user>, unimpersonate');
           console.log('  role list|get|create|update|delete');
           console.log('  assign <user> <role> [-o <org>], unassign, assignments <user>');
+          console.log('  user list|get|create|update|delete|block|unblock|search');
           console.log('  self-test -e <entity> -a <action> [-u <user>] [-o <org>]');
           console.log('  test read|write|list|cross-org ...');
           console.log('  scenario run <file>');
           console.log('  audit, engine stats');
           console.log('  exit');
-          rl.setPrompt(prompt()); rl.prompt(); return;
+          continue;
         }
 
         const args = splitArgs(line);
-        // Build a fresh commander tree each invocation to avoid parse state leakage
+        // Prevent command handlers from terminating the REPL via process.exit().
+        const origExit = process.exit;
+        (process as any).exit = (code?: number) => {
+          if (code && code !== 0) fail(`(command exited with code ${code})`);
+          throw new ReplExitSignal(code ?? 0);
+        };
         try {
           const p = buildProgram();
-          // commander expects argv-style: node script ...args
-          await p.parseAsync(['node', 'brchms-authz', ...args], { from: 'user' });
+          p.exitOverride();
+          await p.parseAsync(args, { from: 'user' });
         } catch (e: any) {
-          fail(e.message);
+          if (e instanceof ReplExitSignal) {
+            // already reported
+          } else if (e?.code === 'commander.helpDisplayed' || e?.code === 'commander.help' || e?.code === 'commander.version') {
+            // swallow help/version output
+          } else {
+            fail(e.message || String(e));
+          }
+        } finally {
+          process.exit = origExit;
         }
-        rl.setPrompt(prompt());
-        rl.prompt();
-      });
+      }
 
-      rl.on('close', () => {
-        pass('bye');
-        process.exit(0);
-      });
+      pass('bye');
+      process.exit(0);
     });
 }

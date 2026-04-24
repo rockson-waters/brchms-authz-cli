@@ -13,6 +13,7 @@ import { registerAssignCommands } from './commands/assign';
 import { registerDiagCommands } from './commands/diag';
 import { registerTestCommands } from './commands/test';
 import { registerScenarioCommands } from './commands/scenario';
+import { registerUserCommands } from './commands/user';
 import { registerReplCommand } from './commands/repl';
 
 function buildProgram(): Command {
@@ -36,6 +37,7 @@ function buildProgram(): Command {
   registerDiagCommands(program);
   registerTestCommands(program);
   registerScenarioCommands(program);
+  registerUserCommands(program);
   registerReplCommand(program, buildProgram);
 
   program.configureOutput({
