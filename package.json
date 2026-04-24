@@ -1,0 +1,40 @@
+{
+  "name": "brchms-authz-cli",
+  "version": "0.1.0",
+  "description": "CLI for testing and debugging the BRCHMS authorization system",
+  "bin": {
+    "brchms-authz": "./dist/cli.js"
+  },
+  "main": "dist/cli.js",
+  "type": "commonjs",
+  "scripts": {
+    "build": "tsc",
+    "dev": "ts-node src/cli.ts",
+    "start": "node dist/cli.js",
+    "clean": "rimraf dist",
+    "prepublishOnly": "npm run build"
+  },
+  "files": [
+    "dist",
+    "scenarios",
+    "README.md"
+  ],
+  "dependencies": {
+    "@inquirer/prompts": "^7.2.0",
+    "chalk": "^4.1.2",
+    "cli-table3": "^0.6.5",
+    "commander": "^12.1.0",
+    "undici": "^6.21.0",
+    "yaml": "^2.6.1",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "rimraf": "^6.0.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.4.5"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

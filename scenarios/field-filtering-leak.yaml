@@ -1,0 +1,34 @@
+name: Field Filtering Leak (Phase 1 guard)
+description: >
+  A role without access to a sensitive field must have that field stripped
+  from responses. Regression guard for the cache-key collision and response
+  filter fixes in Phase 1.
+
+fixtures:
+  roles:
+    - id: person-reader-no-ssn
+      name: Person reader without SSN
+      priority: 200
+      entityPermissions:
+        - { entityType: "api::person.person", action: "*", level: "allow" }
+      fieldPermissions:
+        - { entityType: "api::person.person", fieldName: "*", level: "allow" }
+        # Example denied field — replace with a real sensitive field in your schema.
+        - { entityType: "api::person.person", fieldName: "social_security_number", level: "deny" }
+  assignments:
+    - user: REPLACE_TEST_USER_ID
+      role: person-reader-no-ssn
+      org: REPLACE_ORG_A_ID
+
+steps:
+  - name: reader sees other fields but not social_security_number
+    as: REPLACE_TEST_USER_ID
+    org: REPLACE_ORG_A_ID
+    list:
+      entity: api::person.person
+      pageSize: 5
+    expect:
+      allowed: true
+      minCount: 1
+      fieldsMissing:
+        - social_security_number

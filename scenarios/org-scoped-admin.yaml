@@ -1,0 +1,34 @@
+name: Org-Scoped Admin
+description: >
+  An org_super_admin bound at exactly one org has full access in that org
+  but no access in sibling/unrelated orgs.
+
+steps:
+  - name: org-admin self-test in home org
+    as: REPLACE_ORG_ADMIN_USER_ID
+    selfTest:
+      entity: api::person.person
+      action: find
+      org: REPLACE_HOME_ORG_ID
+    expect:
+      allowed: true
+
+  - name: org-admin can list people in home org
+    as: REPLACE_ORG_ADMIN_USER_ID
+    org: REPLACE_HOME_ORG_ID
+    list:
+      entity: api::person.person
+      pageSize: 20
+    expect:
+      allowed: true
+      onlyOrgs:
+        - REPLACE_HOME_ORG_ID
+
+  - name: org-admin cannot list people in unrelated org
+    as: REPLACE_ORG_ADMIN_USER_ID
+    crossOrg:
+      entity: api::person.person
+      userOrg: REPLACE_HOME_ORG_ID
+      targetOrg: REPLACE_UNRELATED_ORG_ID
+    expect:
+      allowed: false

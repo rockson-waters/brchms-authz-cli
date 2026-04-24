@@ -1,0 +1,42 @@
+name: Ancestor Cascade (Phase 3 guard)
+description: >
+  Verify that org_super_admin (cascade_to_descendants=true) bound at a
+  parent org covers descendant orgs via the ancestor-cascade path added to
+  authorize() in Phase 3, and does NOT cover unrelated orgs.
+
+steps:
+  - name: parent-org admin can read entity in child org
+    as: REPLACE_PARENT_ADMIN_USER_ID       # user with org_super_admin in parent org
+    selfTest:
+      entity: api::person.person
+      action: find
+      org: REPLACE_CHILD_ORG_ID
+    expect:
+      allowed: true
+
+  - name: parent-org admin can list people in child org via HTTP
+    as: REPLACE_PARENT_ADMIN_USER_ID
+    org: REPLACE_CHILD_ORG_ID
+    list:
+      entity: api::person.person
+      pageSize: 10
+    expect:
+      allowed: true
+
+  - name: parent-org admin can NOT access unrelated org
+    as: REPLACE_PARENT_ADMIN_USER_ID
+    selfTest:
+      entity: api::person.person
+      action: find
+      org: REPLACE_UNRELATED_ORG_ID
+    expect:
+      allowed: false
+
+  - name: parent-org admin HTTP request to unrelated org must not leak rows
+    as: REPLACE_PARENT_ADMIN_USER_ID
+    crossOrg:
+      entity: api::person.person
+      userOrg: REPLACE_PARENT_ORG_ID
+      targetOrg: REPLACE_UNRELATED_ORG_ID
+    expect:
+      allowed: false

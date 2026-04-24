@@ -1,0 +1,28 @@
+name: Super Admin Bypass
+description: >
+  Verify that a super-principal (role with has_aggregate_permission=true)
+  is allowed across any org and any entity via the `Super-principal bypass`
+  short-circuit introduced in Phase 2.
+
+# Replace these IDs with real values from your database before running.
+# The runner will not create users — they must already exist.
+steps:
+  - name: self-test super admin reading people in org A
+    selfTest:
+      user: REPLACE_SUPER_ADMIN_USER_ID   # documentId of a user with super_admin role
+      entity: api::person.person
+      action: find
+      org: REPLACE_ORG_A_ID
+    expect:
+      allowed: true
+      reasonContains: Super-principal
+
+  - name: self-test super admin creating payment in org B
+    selfTest:
+      user: REPLACE_SUPER_ADMIN_USER_ID
+      entity: api::payment.payment
+      action: create
+      org: REPLACE_ORG_B_ID
+    expect:
+      allowed: true
+      reasonContains: Super-principal

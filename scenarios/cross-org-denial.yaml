@@ -1,0 +1,36 @@
+name: Cross-Org Denial
+description: >
+  A user bound to org A with a non-aggregate role must not see or mutate
+  entities belonging to org B, even when passing X-Organization-Id or
+  filtering by the foreign org's documentId.
+
+steps:
+  - name: list people scoped to foreign org returns no rows
+    as: REPLACE_USER_IN_ORG_A
+    crossOrg:
+      entity: api::person.person
+      userOrg: REPLACE_ORG_A_ID
+      targetOrg: REPLACE_ORG_B_ID
+    expect:
+      allowed: false
+
+  - name: reading a specific foreign-org entity is denied
+    as: REPLACE_USER_IN_ORG_A
+    org: REPLACE_ORG_A_ID
+    read:
+      entity: api::person.person
+      id: REPLACE_FOREIGN_PERSON_DOC_ID
+    expect:
+      allowed: false
+
+  - name: writing to a foreign-org entity is denied
+    as: REPLACE_USER_IN_ORG_A
+    org: REPLACE_ORG_A_ID
+    write:
+      entity: api::person.person
+      op: update
+      id: REPLACE_FOREIGN_PERSON_DOC_ID
+      body:
+        first_name: Hacked
+    expect:
+      allowed: false

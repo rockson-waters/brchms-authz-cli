@@ -1,0 +1,217 @@
+# brchms-authz — Authorization Testing CLI
+
+A Node/TypeScript command-line tool for exercising and debugging the BRCHMS
+authorization system end-to-end over HTTP. Supports role management,
+impersonation, assertion-based read/write tests, cross-org leakage checks,
+YAML scenario suites, and an interactive REPL.
+
+## Install & build
+
+```bash
+cd brchms-authz-cli
+npm install
+npm run build
+npm link              # optional — exposes `brchms-authz` globally
+# or run in-place:
+./dist/cli.js --help
+```
+
+## Prerequisites on the backend
+
+1. Apply the `impersonation` endpoint (already added to
+   `brchms-backend/src/authorization/controllers/authorization.ts` +
+   `routes/authorization.ts`).
+2. Enable impersonation in your backend env:
+   ```bash
+   export AUTHORIZATION_ALLOW_IMPERSONATION=true
+   ```
+   Impersonation is **off by default** — never enable it in production
+   without a separate review.
+3. Start the backend: `cd brchms-backend && npm run dev`.
+
+## Quickstart
+
+```bash
+# 1. Log in as a super-admin (its JWT is cached at ~/.brchms-authz/state.json)
+brchms-authz login --email admin@example.com --url http://localhost:1337
+
+# 2. Inspect state
+brchms-authz whoami
+
+# 3. See who has what
+brchms-authz role list
+brchms-authz assignments <userDocumentId>
+
+# 4. Explain any authorization decision
+brchms-authz self-test \
+  --user <userDocumentId> \
+  --entity api::person.person \
+  --action find \
+  --org <organizationDocumentId>
+
+# 5. Impersonate another user, then test their access
+brchms-authz impersonate <userDocumentId> --org <orgId> --reason "qa"
+brchms-authz test read --as <userDocumentId> --entity api::person.person \
+  --expect allow --expect-missing social_security_number
+
+# 6. Cross-org leakage check
+brchms-authz test cross-org \
+  --as <userInOrgA> \
+  --user-org <orgA> \
+  --target-org <orgB> \
+  --entity api::person.person \
+  --expect deny
+
+# 7. Run a full YAML scenario suite
+brchms-authz scenario run scenarios/cascade-to-descendants.yaml
+
+# 8. Interactive shell
+brchms-authz repl
+```
+
+## Command reference
+
+### Auth
+- `login` — Interactive or flag-driven login via `/api/auth/local`. Caches the
+  admin JWT plus `documentId`.
+- `whoami` — Show base URL, admin user, active impersonation, default org.
+- `logout` — Clear all cached state.
+
+### Impersonation
+- `impersonate <userId> [--org] [--ttl] [--reason]` — Mints a target-user JWT
+  via `POST /api/authorization/impersonate`. Super-principal only. Audited.
+- `unimpersonate` — Drop the impersonation session.
+
+### Roles
+- `role list | get <id> | create | update <id> | delete <id>`
+- `role create` supports `--file role.json` for a full definition, or the flags
+  `--id --name --description --parent --priority --aggregate --cascade`.
+
+### User role assignments
+- `assign <userId> <roleId> [-o <orgId>] [--expires <iso>]`
+- `unassign <userId> <roleId> [-o <orgId>]`
+- `assignments <userId>` — List all role bindings for the user.
+
+### Diagnostic
+- `self-test` — Full decision explanation: allowed/reason/applied roles/
+  resolved fields/super-principal status.
+- `check` — Thin allow-deny wrapper over `/api/authorization/check-permission`.
+- `audit` — Tail the authorization audit log.
+- `engine stats` — Role & rule counts.
+
+### Assertion tests
+All `test *` subcommands mint a short-lived impersonation token for
+`--as <userId>`, run the operation, and assert on the response.
+
+- `test read --as --entity [--id] [-o] [--expect allow|deny] [--expect-status N]
+  [--expect-fields a,b] [--expect-missing c,d] [--populate *]`
+- `test list --as --entity [-o] [--expect-count N] [--expect-min N]
+  [--expect-max N] [--expect-only-orgs a,b]`
+- `test write --as --entity --op create|update|delete [--id] [--body file.json]`
+- `test cross-org --as --user-org --target-org --entity [--expect]` — Convenience
+  wrapper that sends `X-Organization-Id` and a foreign-org filter to detect leaks.
+
+Exit code is 1 on assertion failure, so these integrate cleanly with CI.
+
+### Scenario runner
+- `scenario run <files...> [--keep] [--bail]` — Run YAML suites. Validates
+  schema with `zod`. Fixtures (roles + assignments) are auto-torn-down
+  unless `--keep` is passed.
+- `scenario validate <file>` — Schema-check only.
+
+#### Scenario schema
+
+```yaml
+name: "My scenario"
+description: optional prose
+fixtures:
+  roles:
+    - id: my-role
+      name: My Role
+      priority: 150
+      cascade_to_descendants: true
+      entityPermissions:
+        - { entityType: "api::person.person", action: "*", level: "allow" }
+  assignments:
+    - { user: "<userDocId>", role: my-role, org: "<orgDocId>" }
+steps:
+  # -- self-test step --
+  - name: admin can find people in home org
+    selfTest:
+      user: "<userDocId>"
+      entity: api::person.person
+      action: find
+      org: "<orgDocId>"
+    expect:
+      allowed: true
+      reasonContains: ancestor-cascade
+
+  # -- HTTP read/list/write step (requires `as`) --
+  - name: user can list in home org
+    as: "<userDocId>"
+    org: "<orgDocId>"
+    list:
+      entity: api::person.person
+    expect:
+      allowed: true
+      minCount: 1
+      onlyOrgs: ["<orgDocId>"]
+      fieldsMissing: [social_security_number]
+
+  # -- cross-org leakage check --
+  - name: user cannot access foreign org
+    as: "<userDocId>"
+    crossOrg:
+      entity: api::person.person
+      userOrg: "<homeOrgId>"
+      targetOrg: "<foreignOrgId>"
+    expect:
+      allowed: false
+teardown: auto    # or 'none'
+```
+
+Shipped scenarios (under `scenarios/`):
+- `super-admin-bypass.yaml` — Verifies the Phase 2 super-principal short-circuit.
+- `org-scoped-admin.yaml` — Basic org-bound admin behavior.
+- `cascade-to-descendants.yaml` — Regression guard for the Phase 3 ancestor-cascade resolver.
+- `field-filtering-leak.yaml` — Regression guard for the Phase 1 cache-key/field-filter fixes.
+- `populate-relation-leak.yaml` — Regression guard for the Phase 1 recursive populate filter.
+- `cross-org-denial.yaml` — Core cross-org leakage denial.
+
+Each ships with `REPLACE_*` placeholders — copy, substitute real documentIds,
+and commit to your QA suite.
+
+## Interactive REPL
+
+```bash
+brchms-authz repl
+admin@localhost:1337 › impersonate <userId>
+admin@localhost:1337 [as:alice in regionA] › self-test -e api::person.person -a find
+admin@localhost:1337 [as:alice in regionA] › test list --as <userId> --entity api::person.person --expect allow
+admin@localhost:1337 [as:alice in regionA] › unimpersonate
+admin@localhost:1337 › exit
+```
+
+Type `help` for the command list. All subcommands accept the same flags as
+the non-interactive versions.
+
+## Flags
+
+Global:
+- `-v, --verbose` — Print every HTTP request/response.
+- `--json` — Emit JSON on stdout instead of human-readable tables (ideal for
+  piping to `jq` or scripting).
+
+## Exit codes
+
+| Code | Meaning |
+|-----:|---------|
+| 0    | OK / all tests passed |
+| 1    | Assertion failure in a `test *` or `scenario run` command |
+| 2    | CLI error (bad arguments, HTTP error, filesystem error) |
+| 3    | Authentication error (not logged in, bad credentials, 401/403) |
+
+## State file
+
+`~/.brchms-authz/state.json` (mode 0600) holds the base URL, the admin JWT
+and the active impersonation token. Delete it to fully reset.

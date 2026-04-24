@@ -1,0 +1,19 @@
+name: Populate Relation Leak (Phase 1 guard)
+description: >
+  Nested populated relations must have denied fields stripped recursively
+  (filterEntityWithRelations in Phase 1). This test populates deeply and
+  verifies that a denied field on a related entity does not leak.
+
+steps:
+  - name: low-priv user populating group should not see donation amounts
+    as: REPLACE_LOW_PRIV_USER_ID
+    org: REPLACE_ORG_A_ID
+    list:
+      entity: api::group.group
+      populate: "*"
+      pageSize: 5
+    expect:
+      allowed: true
+      # Example — replace with a sensitive nested field denied for this user.
+      fieldsMissing:
+        - donations.amount
