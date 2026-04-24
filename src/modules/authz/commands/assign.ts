@@ -3,8 +3,8 @@
  */
 
 import { Command } from 'commander';
-import { http, expectOk } from '../http';
-import { pass, fail, printResult, printTable, EXIT } from '../output';
+import { http, expectOk } from '../../../core/http';
+import { pass, fail, printResult, printTable, EXIT } from '../../../core/output';
 
 export function registerAssignCommands(program: Command): void {
   program

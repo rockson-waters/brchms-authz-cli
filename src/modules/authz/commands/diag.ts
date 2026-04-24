@@ -4,9 +4,9 @@
 
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { http, expectOk } from '../http';
-import { pass, fail, printResult, printTable, info, EXIT } from '../output';
-import { loadState } from '../state';
+import { http, expectOk } from '../../../core/http';
+import { pass, fail, printResult, printTable, info, EXIT } from '../../../core/output';
+import { loadState } from '../../../core/state';
 
 export function registerDiagCommands(program: Command): void {
   program

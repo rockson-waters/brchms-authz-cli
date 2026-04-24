@@ -4,9 +4,9 @@
 
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { http, expectOk } from '../http';
-import { loadState, updateState, clearImpersonation } from '../state';
-import { pass, fail, printResult, EXIT } from '../output';
+import { http, expectOk } from '../../../core/http';
+import { loadState, updateState, clearImpersonation } from '../../../core/state';
+import { pass, fail, printResult, EXIT } from '../../../core/output';
 
 export function registerImpersonateCommands(program: Command): void {
   program

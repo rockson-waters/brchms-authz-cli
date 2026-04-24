@@ -7,10 +7,10 @@
 import * as fs from 'fs';
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { http, expectOk, HttpError } from '../http';
-import { loadState, updateState } from '../state';
-import { pass, fail, info, printResult, EXIT } from '../output';
-import { pluckPath, pathExists, collectOrganizationIds } from '../assertions';
+import { http, expectOk, HttpError } from '../../../core/http';
+import { loadState, updateState } from '../../../core/state';
+import { pass, fail, info, printResult, EXIT } from '../../../core/output';
+import { pluckPath, pathExists, collectOrganizationIds } from '../../../core/assertions';
 
 /**
  * Impersonate `userId` for the duration of a single test and restore the

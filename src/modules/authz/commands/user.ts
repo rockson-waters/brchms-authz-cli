@@ -6,8 +6,8 @@
 import * as fs from 'fs';
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { http, expectOk } from '../http';
-import { pass, fail, info, printResult, printTable, EXIT } from '../output';
+import { http, expectOk } from '../../../core/http';
+import { pass, fail, info, printResult, printTable, EXIT } from '../../../core/output';
 
 const DEFAULT_FIELDS = ['id', 'documentId', 'username', 'email', 'firstname', 'surname', 'confirmed', 'blocked'];
 

@@ -4,8 +4,8 @@
 
 import * as fs from 'fs';
 import { Command } from 'commander';
-import { http, expectOk } from '../http';
-import { pass, fail, printResult, printTable, EXIT } from '../output';
+import { http, expectOk } from '../../../core/http';
+import { pass, fail, printResult, printTable, EXIT } from '../../../core/output';
 
 export function registerRoleCommands(program: Command): void {
   const role = program.command('role').description('Manage authorization roles');

@@ -6,9 +6,9 @@
 import { Command } from 'commander';
 import { password as promptPassword, input as promptInput } from '@inquirer/prompts';
 import chalk from 'chalk';
-import { http, expectOk } from '../http';
-import { loadState, updateState, clearAll } from '../state';
-import { pass, fail, info, printResult, EXIT, isJsonMode } from '../output';
+import { http, expectOk } from '../../../core/http';
+import { loadState, updateState, clearAll } from '../../../core/state';
+import { pass, fail, info, printResult, EXIT, isJsonMode } from '../../../core/output';
 
 export function registerAuthCommands(program: Command): void {
   program

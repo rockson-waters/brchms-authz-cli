@@ -10,10 +10,10 @@ import { Command } from 'commander';
 import chalk from 'chalk';
 import YAML from 'yaml';
 import { z } from 'zod';
-import { http, expectOk, HttpError } from '../http';
-import { loadState, updateState } from '../state';
-import { pass, fail, info, warn, printResult, EXIT } from '../output';
-import { pluckPath, collectOrganizationIds } from '../assertions';
+import { http, expectOk, HttpError } from '../../../core/http';
+import { loadState, updateState } from '../../../core/state';
+import { pass, fail, info, warn, printResult, EXIT } from '../../../core/output';
+import { pluckPath, collectOrganizationIds } from '../../../core/assertions';
 
 // ---------- Schema ----------
 

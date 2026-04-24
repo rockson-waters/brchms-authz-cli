@@ -1,9 +1,11 @@
-# brchms-authz — Authorization Testing CLI
+# brchms-authz — BRCHMS Backend Testing CLI
 
 A Node/TypeScript command-line tool for exercising and debugging the BRCHMS
-authorization system end-to-end over HTTP. Supports role management,
-impersonation, assertion-based read/write tests, cross-org leakage checks,
-YAML scenario suites, and an interactive REPL.
+backend end-to-end over HTTP. Today it ships one module, **authz**, which
+covers the authorization engine (roles, assignments, impersonation, user
+management, read/write tests, cross-org leakage, YAML scenario suites, and an
+interactive REPL). The project is structured so that additional modules
+(routes, controllers, cron jobs, …) can be added without touching the core.
 
 ## Install & build
 
@@ -13,7 +15,7 @@ npm install
 npm run build
 npm link              # optional — exposes `brchms-authz` globally
 # or run in-place:
-./dist/cli.js --help
+./dist/index.js --help
 ```
 
 ## Prerequisites on the backend
@@ -227,8 +229,53 @@ admin@localhost:1337 [as:alice in regionA] › unimpersonate
 admin@localhost:1337 › exit
 ```
 
-Type `help` for the command list. All subcommands accept the same flags as
-the non-interactive versions.
+The REPL supports:
+
+- **Tab completion** — top-level commands, sub-commands, flag names, and
+  value completion for semantic flags (`--entity` → entity UIDs,
+  `--expect-fields|--expect-missing|--populate` → field names of the
+  preceding `--entity`, booleans → `true|false`). Press `Tab` once to
+  complete or twice to list choices.
+- **Command history** — arrow `↑` / `↓` cycles past commands; persisted to
+  `~/.brchms-authz/history` (mode 0600, dedup, max 1000 entries).
+- **`hint <entity>`** — Prints the fields and relations of a given entity
+  from the backend's generated schema (e.g. `hint api::person.person`).
+  With no argument, lists all known entity UIDs.
+
+Type `help` for the full command list. All subcommands accept the same flags
+as the non-interactive versions.
+
+### Schema-driven completion
+
+Tab completion pulls entity UIDs and field names from the backend's
+`gen-files/generated/entity-schema.json`. The loader searches in this order:
+
+1. `$BRCHMS_BACKEND_PATH/gen-files/generated/entity-schema.json`
+2. `<repo-root>/brchms-backend/gen-files/generated/entity-schema.json` (auto-detected when the CLI lives in the standard monorepo)
+3. No schema — completion silently degrades.
+
+Rebuild the schema in the backend (`npm run build` in brchms-backend) to pick
+up newly added entities/fields.
+
+## Project layout
+
+```
+src/
+  core/         shared infra (http, state, output, assertions, cli, module contract)
+  schema/       loader + types for the backend's generated entity/route schemas
+  repl/         REPL entry, prompt rendering, history, tab completer
+  modules/
+    authz/      authorization-engine module (commands + scenarios)
+    _template/  skeleton for future modules (future work)
+  index.ts      CLI entry point (#!/usr/bin/env node)
+```
+
+**Adding a new module** (e.g. a `routes` module that tests backend route
+definitions): create `src/modules/<name>/` with an `index.ts` that exports a
+`BrchmsModule` (see `src/core/module.ts`) registering its own commands.
+Then list it in `src/index.ts` next to `authzModule`. Modules may declare
+`replHelp()` to add lines to the REPL `help` output and `replCompletions()`
+to surface tab-completion hints for their sub-commands.
 
 ## Flags
 
@@ -250,3 +297,4 @@ Global:
 
 `~/.brchms-authz/state.json` (mode 0600) holds the base URL, the admin JWT
 and the active impersonation token. Delete it to fully reset.
+`~/.brchms-authz/history` (mode 0600) holds the REPL command history.

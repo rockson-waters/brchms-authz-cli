@@ -1,105 +1,122 @@
 /**
- * Interactive REPL: stateful shell that reuses the same command tree and
- * persists impersonation across prompts.
+ * Interactive REPL: stateful shell that reuses the same command tree, persists
+ * impersonation across prompts, and supports tab completion + command history.
+ *
+ * A fresh `readline` interface is created per input line so that commands
+ * invoking `@inquirer/prompts` (for password entry) can temporarily take over
+ * stdin without the REPL's own reader consuming keystrokes.
  */
 
 import * as readline from 'readline';
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { loadState } from '../state';
-import { pass, fail, info } from '../output';
+import { loadState } from '../core/state';
+import { pass, fail, info } from '../core/output';
+import { BrchmsModule } from '../core/module';
+import { renderPrompt, splitArgs } from './prompt';
+import { loadHistory, appendHistory } from './history';
+import { makeCompleter } from './completer';
+import { getEntity, getEntityUids } from '../schema/loader';
 
 class ReplExitSignal extends Error {
   constructor(public code: number) { super(`repl-exit-${code}`); }
 }
 
-function prompt(): string {
-  const s = loadState();
-  const admin = s.adminUser?.email || 'anon';
-  const host = (() => { try { return new URL(s.baseUrl).host; } catch { return s.baseUrl; } })();
-  const imp = s.impersonation
-    ? chalk.yellow(` [as:${s.impersonation.email || s.impersonation.userId}${s.impersonation.organizationId ? ` in ${s.impersonation.organizationId}` : ''}]`)
-    : '';
-  return chalk.green(`${admin}@${host}`) + imp + chalk.bold(' › ');
-}
-
-function splitArgs(line: string): string[] {
-  const out: string[] = [];
-  let buf = '';
-  let quote: string | null = null;
-  for (const ch of line) {
-    if (quote) {
-      if (ch === quote) { quote = null; continue; }
-      buf += ch;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (ch === ' ' || ch === '\t') {
-      if (buf) { out.push(buf); buf = ''; }
-    } else {
-      buf += ch;
-    }
-  }
-  if (buf) out.push(buf);
-  return out;
-}
-
-export function registerReplCommand(program: Command, buildProgram: () => Command): void {
+export function registerReplCommand(
+  program: Command,
+  buildProgram: () => Command,
+  modules: BrchmsModule[] = [],
+): void {
   program
     .command('repl')
-    .description('Interactive shell with stateful impersonation')
+    .description('Interactive shell with stateful impersonation, tab completion, and history')
     .action(async () => {
       const state = loadState();
       if (!state.adminJwt) { fail('Run `brchms-authz login` first.'); process.exit(3); }
 
-      info(`BRCHMS Authorization REPL  (type "help" for commands, "exit" to quit)`);
+      info(`BRCHMS CLI REPL  (type "help" for commands, "exit" to quit, Tab to complete, ↑/↓ for history)`);
       info(`Base URL: ${state.baseUrl}`);
 
-      /**
-       * Read a single line with a fresh readline interface so that we can
-       * fully tear it down before running a command. This is required because
-       * `@inquirer/prompts` (used by some commands for password entry) takes
-       * over stdin — if a long-lived readline is still attached, keystrokes
-       * are duplicated into the REPL buffer and treated as bogus commands,
-       * and inquirer's teardown triggers our readline's 'close' handler.
-       */
+      // Shared history array — mutated in place so each readline interface
+      // created per read cycle sees the full history.
+      const history: string[] = loadHistory();
+      const completer = makeCompleter(buildProgram, modules);
+
       function readOnce(): Promise<string | null> {
         return new Promise((resolve) => {
-          const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+          const rl = readline.createInterface({
+            input: process.stdin,
+            output: process.stdout,
+            completer,
+            history,
+            historySize: 1000,
+            removeHistoryDuplicates: true,
+            terminal: true,
+          });
           let answered = false;
-          rl.question(prompt(), (line) => {
+          rl.question(renderPrompt(), (line) => {
             answered = true;
+            // readline mutated `history` in-place; keep the top entry in sync.
+            // (node's readline prepends most-recent, so history[0] is newest.)
             rl.close();
             resolve(line);
           });
           rl.on('close', () => {
-            if (!answered) resolve(null); // Ctrl-D
+            if (!answered) resolve(null);
           });
         });
       }
 
-      // Main loop
       for (;;) {
         const raw = await readOnce();
-        if (raw === null) break; // EOF
+        if (raw === null) break;
         const line = raw.trim();
         if (!line) continue;
+        if (line !== 'exit' && line !== 'quit') {
+          appendHistory(line, history);
+        }
         if (line === 'exit' || line === 'quit') break;
         if (line === 'help') {
           console.log(chalk.bold('REPL commands:'));
-          console.log('  whoami, logout, login [--email <e>], impersonate <user>, unimpersonate');
-          console.log('  role list|get|create|update|delete');
-          console.log('  assign <user> <role> [-o <org>], unassign, assignments <user>');
-          console.log('  user list|get|create|update|delete|block|unblock|search');
-          console.log('  self-test -e <entity> -a <action> [-u <user>] [-o <org>]');
-          console.log('  test read|write|list|cross-org ...');
-          console.log('  scenario run <file>');
-          console.log('  audit, engine stats');
-          console.log('  exit');
+          for (const mod of modules) {
+            if (mod.replHelp) {
+              for (const ln of mod.replHelp()) console.log(ln);
+            }
+          }
+          console.log('  hint <entity>                    show entity fields/relations');
+          console.log('  help, exit');
+          continue;
+        }
+
+        if (line.startsWith('hint')) {
+          const parts = splitArgs(line);
+          const uid = parts[1];
+          if (!uid) {
+            console.log(chalk.bold('Available entities:'));
+            const uids = getEntityUids();
+            if (uids.length === 0) console.log(chalk.dim('  (entity schema not found — set BRCHMS_BACKEND_PATH)'));
+            else for (const u of uids) console.log('  ' + u);
+            continue;
+          }
+          const entity = getEntity(uid);
+          if (!entity) { fail(`Unknown entity: ${uid}`); continue; }
+          console.log(chalk.bold(`${uid}  ${entity.displayName ? `(${entity.displayName})` : ''}`));
+          console.log(chalk.dim(`  kind: ${entity.kind || 'collectionType'}`));
+          const fields = Object.entries(entity.fields);
+          for (const [name, def] of fields) {
+            const flags = [
+              def.readable === false ? 'hidden' : null,
+              def.writable === false ? 'readonly' : null,
+              def.required ? 'required' : null,
+              def.unique ? 'unique' : null,
+            ].filter(Boolean).join(',');
+            const target = def.target ? ` → ${def.target}` : '';
+            console.log(`  ${name.padEnd(32)} ${chalk.cyan(def.type)}${target}${flags ? chalk.dim(`  [${flags}]`) : ''}`);
+          }
           continue;
         }
 
         const args = splitArgs(line);
-        // Prevent command handlers from terminating the REPL via process.exit().
         const origExit = process.exit;
         (process as any).exit = (code?: number) => {
           if (code && code !== 0) fail(`(command exited with code ${code})`);
@@ -112,8 +129,12 @@ export function registerReplCommand(program: Command, buildProgram: () => Comman
         } catch (e: any) {
           if (e instanceof ReplExitSignal) {
             // already reported
-          } else if (e?.code === 'commander.helpDisplayed' || e?.code === 'commander.help' || e?.code === 'commander.version') {
-            // swallow help/version output
+          } else if (
+            e?.code === 'commander.helpDisplayed' ||
+            e?.code === 'commander.help' ||
+            e?.code === 'commander.version'
+          ) {
+            // swallow
           } else {
             fail(e.message || String(e));
           }
