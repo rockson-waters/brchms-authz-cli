@@ -1,0 +1,66 @@
+name: Group Leader Isolation
+description: >
+  A group_leader bound to a single group can read/update that group, but
+  cannot see or mutate sibling groups in the same church. This is Case 2 of
+  the auth-engine test plan.
+  Replace the REPLACE_* placeholders before running. The user should already
+  be a member with role=leader of REPLACE_GROUP_OWNED_ID.
+
+fixtures:
+  roles:
+    - id: group-leader-isolation
+      name: Group leader (isolation test)
+      priority: 300
+      entityPermissions:
+        - { entityType: "api::group.group", action: "find", level: "allow", scope: "owned" }
+        - { entityType: "api::group.group", action: "findOne", level: "allow", scope: "owned" }
+        - { entityType: "api::group.group", action: "update", level: "allow", scope: "owned" }
+        - { entityType: "api::group-membership.group-membership", action: "find", level: "allow", scope: "owned" }
+        - { entityType: "api::group-event.group-event", action: "find", level: "allow", scope: "owned" }
+      fieldPermissions:
+        - { entityType: "api::group.group", fieldName: "*", level: "allow" }
+  assignments:
+    - user: REPLACE_GROUP_LEADER_USER_ID
+      role: group-leader-isolation
+      org: REPLACE_CHURCH_ORG_ID
+
+steps:
+  - name: leader can read their own group
+    as: REPLACE_GROUP_LEADER_USER_ID
+    org: REPLACE_CHURCH_ORG_ID
+    read:
+      entity: api::group.group
+      id: REPLACE_GROUP_OWNED_ID
+    expect:
+      allowed: true
+
+  - name: leader can list groups (sees only owned)
+    as: REPLACE_GROUP_LEADER_USER_ID
+    org: REPLACE_CHURCH_ORG_ID
+    list:
+      entity: api::group.group
+      pageSize: 50
+    expect:
+      allowed: true
+      maxCount: 1
+
+  - name: leader cannot read sibling group in same church
+    as: REPLACE_GROUP_LEADER_USER_ID
+    org: REPLACE_CHURCH_ORG_ID
+    read:
+      entity: api::group.group
+      id: REPLACE_GROUP_SIBLING_ID
+    expect:
+      allowed: false
+
+  - name: leader cannot update sibling group
+    as: REPLACE_GROUP_LEADER_USER_ID
+    org: REPLACE_CHURCH_ORG_ID
+    write:
+      entity: api::group.group
+      id: REPLACE_GROUP_SIBLING_ID
+      action: update
+      data:
+        description: "should be denied"
+    expect:
+      allowed: false

@@ -31,6 +31,35 @@ export interface HttpResponse<T = any> {
 let verbose = false;
 export function setVerbose(v: boolean) { verbose = v; }
 
+/**
+ * Per-process organization override. Set by the global `--org` flag (or
+ * the `BRCHMS_AUTHZ_ORG` env var) and consumed as the `X-Organization-Id`
+ * request header. Takes priority over `state.defaultOrg` and the
+ * impersonation session's organizationId.
+ */
+let orgOverride: string | null = null;
+export function setOrgOverride(v: string | null | undefined): void {
+  orgOverride = v && v.length > 0 ? v : null;
+}
+export function getOrgOverride(): string | null { return orgOverride; }
+
+/** Resolve the X-Organization-Id header value for the current request. */
+function resolveOrgHeader(opts: RequestOptions): string | null {
+  // Explicit per-call override via headers wins (including empty-string to suppress).
+  const explicit = opts.headers && Object.keys(opts.headers).find((k) => k.toLowerCase() === 'x-organization-id');
+  if (explicit) {
+    const v = opts.headers![explicit];
+    return v && v.length > 0 ? v : null;
+  }
+  if (orgOverride) return orgOverride;
+  const envOrg = process.env.BRCHMS_AUTHZ_ORG;
+  if (envOrg) return envOrg;
+  const s = loadState();
+  if (s.impersonation?.organizationId) return s.impersonation.organizationId;
+  if (s.defaultOrg) return s.defaultOrg;
+  return null;
+}
+
 function buildUrl(baseUrl: string, path: string, query?: RequestOptions['query']): string {
   const url = new URL(path.startsWith('http') ? path : `${baseUrl.replace(/\/$/, '')}${path.startsWith('/') ? '' : '/'}${path}`);
   if (query) {
@@ -66,10 +95,19 @@ export async function httpRequest<T = any>(
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
+  // Auto-attach X-Organization-Id from the configured context unless the
+  // caller already set one (case-insensitive). Empty value suppresses.
+  const hasExplicitOrgHeader = Object.keys(headers).some((k) => k.toLowerCase() === 'x-organization-id');
+  if (!hasExplicitOrgHeader) {
+    const orgHeader = resolveOrgHeader(opts);
+    if (orgHeader) headers['X-Organization-Id'] = orgHeader;
+  }
+
   if (verbose) {
     console.error(chalk.gray(`→ ${method} ${url}`));
     if (body !== undefined) console.error(chalk.gray(`  body: ${JSON.stringify(body)}`));
     if (token) console.error(chalk.gray(`  auth: ${opts.auth === 'admin' ? 'admin' : (loadState().impersonation ? 'impersonation' : 'admin')}`));
+    if (headers['X-Organization-Id']) console.error(chalk.gray(`  org:  ${headers['X-Organization-Id']}`));
   }
 
   const res = await request(url, {

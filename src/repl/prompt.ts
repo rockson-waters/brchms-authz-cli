@@ -12,7 +12,10 @@ export function renderPrompt(): string {
   const imp = s.impersonation
     ? chalk.yellow(` [as:${s.impersonation.email || s.impersonation.userId}${s.impersonation.organizationId ? ` in ${s.impersonation.organizationId}` : ''}]`)
     : '';
-  return chalk.green(`${admin}@${host}`) + imp + chalk.bold(' › ');
+  const orgCtx = !s.impersonation && s.defaultOrg
+    ? chalk.cyan(` [org:${s.defaultOrg}]`)
+    : '';
+  return chalk.green(`${admin}@${host}`) + imp + orgCtx + chalk.bold(' › ');
 }
 
 /** Simple quote-aware argv tokenizer. */

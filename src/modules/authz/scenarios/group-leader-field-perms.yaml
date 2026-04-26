@@ -1,0 +1,64 @@
+name: Group Leader Field Permissions
+description: >
+  Case 3 of the auth-engine test plan. A group_leader can read the people in
+  their group but specific sensitive fields (email, primary_phone) are
+  stripped from the response and rejected on update. Verifies field-level
+  authorization for nested populated relations.
+
+fixtures:
+  roles:
+    - id: group-leader-field-perms
+      name: Group leader with restricted person fields
+      priority: 310
+      entityPermissions:
+        - { entityType: "api::group.group",            action: "*",       level: "allow", scope: "owned" }
+        - { entityType: "api::group-membership.group-membership", action: "*", level: "allow", scope: "owned" }
+        - { entityType: "api::person.person",          action: "find",    level: "allow", scope: "owned" }
+        - { entityType: "api::person.person",          action: "findOne", level: "allow", scope: "owned" }
+        - { entityType: "api::person.person",          action: "update",  level: "allow", scope: "owned" }
+      fieldPermissions:
+        - { entityType: "api::person.person", fieldName: "*",             level: "allow" }
+        - { entityType: "api::person.person", fieldName: "email",         level: "deny"  }
+        - { entityType: "api::person.person", fieldName: "primary_phone", level: "deny"  }
+  assignments:
+    - user: REPLACE_GROUP_LEADER_USER_ID
+      role: group-leader-field-perms
+      org: REPLACE_CHURCH_ORG_ID
+
+steps:
+  - name: leader can list members (visible) but email/phone are stripped
+    as: REPLACE_GROUP_LEADER_USER_ID
+    org: REPLACE_CHURCH_ORG_ID
+    list:
+      entity: api::person.person
+      pageSize: 20
+    expect:
+      allowed: true
+      minCount: 1
+      fieldsMissing:
+        - email
+        - primary_phone
+
+  - name: leader can read a single person but with masked fields
+    as: REPLACE_GROUP_LEADER_USER_ID
+    org: REPLACE_CHURCH_ORG_ID
+    read:
+      entity: api::person.person
+      id: REPLACE_PERSON_IN_OWNED_GROUP_ID
+    expect:
+      allowed: true
+      fieldsMissing:
+        - email
+        - primary_phone
+
+  - name: leader cannot write to denied field
+    as: REPLACE_GROUP_LEADER_USER_ID
+    org: REPLACE_CHURCH_ORG_ID
+    write:
+      entity: api::person.person
+      id: REPLACE_PERSON_IN_OWNED_GROUP_ID
+      action: update
+      data:
+        email: "leaked@example.test"
+    expect:
+      allowed: false

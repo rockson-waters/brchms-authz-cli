@@ -9,20 +9,20 @@ description: >
 steps:
   - name: self-test super admin reading people in org A
     selfTest:
-      user: REPLACE_SUPER_ADMIN_USER_ID   # documentId of a user with super_admin role
+      user: za1xrxql9z51rpovn89s54gi   # documentId of a user with super_admin role
       entity: api::person.person
       action: find
-      org: REPLACE_ORG_A_ID
+      org: a0ebzkncf40gt5vvayktrsd7
     expect:
       allowed: true
       reasonContains: Super-principal
 
   - name: self-test super admin creating payment in org B
     selfTest:
-      user: REPLACE_SUPER_ADMIN_USER_ID
+      user: za1xrxql9z51rpovn89s54gi   # documentId of a user with super_admin role
       entity: api::payment.payment
       action: create
-      org: REPLACE_ORG_B_ID
+      org: kle1dqvj372c1te1nibsrksw
     expect:
       allowed: true
       reasonContains: Super-principal

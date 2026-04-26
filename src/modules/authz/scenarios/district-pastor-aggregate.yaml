@@ -1,0 +1,67 @@
+name: District Pastor Aggregate (PENDING)
+description: >
+  Case 4 of the auth-engine test plan. A district_pastor must be able to
+  see aggregated data (member counts, event counts) for every church under
+  their district, even though they are not directly assigned to each
+  individual church.
+
+  STATUS: PENDING. The cascade-to-descendants scenario already covers plain
+  read/list fan-out from a parent org to its descendants. The aggregate
+  query path (e.g. POST /api/authorization/aggregate or a per-entity
+  /count?district=… endpoint) is not yet implemented in the backend
+  authorization service. Once it lands, the steps below should be made
+  concrete and the scenario flipped from "stub" to "active".
+
+fixtures:
+  roles:
+    - id: district-pastor-aggregate
+      name: District pastor (aggregate read)
+      priority: 250
+      entityPermissions:
+        - { entityType: "api::group.group",                       action: "find", level: "allow", scope: "descendants" }
+        - { entityType: "api::group-event.group-event",           action: "find", level: "allow", scope: "descendants" }
+        - { entityType: "api::group-membership.group-membership", action: "find", level: "allow", scope: "descendants" }
+        - { entityType: "api::person.person",                     action: "find", level: "allow", scope: "descendants" }
+  assignments:
+    - user: REPLACE_DISTRICT_PASTOR_USER_ID
+      role: district-pastor-aggregate
+      org: REPLACE_DISTRICT_ORG_ID
+
+steps:
+  # Pending: replace this list step with a real aggregate call once the
+  # backend exposes one. Until then, this placeholder only verifies that
+  # cascading list works for groups across both child churches.
+  - name: pastor can list groups across all churches in district
+    as: REPLACE_DISTRICT_PASTOR_USER_ID
+    org: REPLACE_DISTRICT_ORG_ID
+    list:
+      entity: api::group.group
+      pageSize: 100
+    expect:
+      allowed: true
+      onlyOrgs:
+        - REPLACE_CHURCH_A_ORG_ID
+        - REPLACE_CHURCH_B_ORG_ID
+
+  - name: pastor can list events across all churches in district
+    as: REPLACE_DISTRICT_PASTOR_USER_ID
+    org: REPLACE_DISTRICT_ORG_ID
+    list:
+      entity: api::group-event.group-event
+      pageSize: 100
+    expect:
+      allowed: true
+      onlyOrgs:
+        - REPLACE_CHURCH_A_ORG_ID
+        - REPLACE_CHURCH_B_ORG_ID
+
+  # TODO: When backend adds an aggregate endpoint, add a step like:
+  # - name: pastor can fetch aggregate metrics for the district
+  #   as: REPLACE_DISTRICT_PASTOR_USER_ID
+  #   org: REPLACE_DISTRICT_ORG_ID
+  #   aggregate:
+  #     entity: api::group-membership.group-membership
+  #     metric: count
+  #     groupBy: organization
+  #   expect:
+  #     allowed: true

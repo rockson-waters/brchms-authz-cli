@@ -15,6 +15,11 @@ import { registerDiagCommands } from './commands/diag';
 import { registerTestCommands } from './commands/test';
 import { registerScenarioCommands } from './commands/scenario';
 import { registerUserCommands } from './commands/user';
+import { registerOrgCommands } from './commands/org';
+import { registerPersonCommands } from './commands/person';
+import { registerGroupCommands } from './commands/group';
+import { registerEventCommands } from './commands/event';
+import { registerGroupMembershipCommands } from './commands/group-membership';
 
 export const authzModule: BrchmsModule = {
   name: 'authz',
@@ -30,6 +35,11 @@ export const authzModule: BrchmsModule = {
     registerTestCommands(program);
     registerScenarioCommands(program);
     registerUserCommands(program);
+    registerOrgCommands(program);
+    registerPersonCommands(program);
+    registerGroupCommands(program);
+    registerEventCommands(program);
+    registerGroupMembershipCommands(program);
   },
 
   replHelp() {
@@ -39,6 +49,13 @@ export const authzModule: BrchmsModule = {
       '  role list|get|create|update|delete',
       '  assign <user> <role> [-o <org>], unassign, assignments <user>',
       '  user list|get|create|update|delete|block|unblock|search',
+      '  org list|get|tree|ancestors|descendants|accessible|create|update|delete',
+      '  org use <id> | org clear | org current   (set/clear X-Organization-Id context)',
+      '  org members list|add|remove|check <orgIdentifier> ...',
+      '  person list|get|create|update|delete',
+      '  group list|get|create|update|delete|hierarchy|statistics',
+      '  event list|get|create|update|delete',
+      '  group-member list|get|create|update|delete',
       '  self-test -e <entity> -a <action> [-u <user>] [-o <org>]',
       '  check, test read|write|list|cross-org ...',
       '  scenario run <file>',
@@ -51,6 +68,11 @@ export const authzModule: BrchmsModule = {
       subcommands: {
         role: ['list', 'get', 'create', 'update', 'delete'],
         user: ['list', 'get', 'create', 'update', 'delete', 'block', 'unblock', 'search'],
+        org: ['list', 'get', 'tree', 'ancestors', 'descendants', 'accessible', 'create', 'update', 'delete', 'members', 'use', 'clear', 'current'],
+        person: ['list', 'get', 'create', 'update', 'delete'],
+        group: ['list', 'get', 'create', 'update', 'delete', 'hierarchy', 'statistics', 'generate-id'],
+        event: ['list', 'get', 'create', 'update', 'delete'],
+        'group-member': ['list', 'get', 'create', 'update', 'delete'],
         test: ['read', 'list', 'write', 'cross-org'],
         scenario: ['run', 'validate'],
         engine: ['stats'],
