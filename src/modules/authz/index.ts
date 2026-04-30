@@ -52,6 +52,7 @@ export const authzModule: BrchmsModule = {
       '  org list|get|tree|ancestors|descendants|accessible|create|update|delete',
       '  org use <id> | org clear | org current   (set/clear X-Organization-Id context)',
       '  org members list|add|remove|check <orgIdentifier> ...',
+      '  org types list|create|delete   (organization-type catalogue)',
       '  person list|get|create|update|delete',
       '  group list|get|create|update|delete|hierarchy|statistics',
       '  event list|get|create|update|delete',
@@ -68,7 +69,7 @@ export const authzModule: BrchmsModule = {
       subcommands: {
         role: ['list', 'get', 'create', 'update', 'delete'],
         user: ['list', 'get', 'create', 'update', 'delete', 'block', 'unblock', 'search'],
-        org: ['list', 'get', 'tree', 'ancestors', 'descendants', 'accessible', 'create', 'update', 'delete', 'members', 'use', 'clear', 'current'],
+        org: ['list', 'get', 'tree', 'ancestors', 'descendants', 'accessible', 'create', 'update', 'delete', 'members', 'types', 'use', 'clear', 'current'],
         person: ['list', 'get', 'create', 'update', 'delete'],
         group: ['list', 'get', 'create', 'update', 'delete', 'hierarchy', 'statistics', 'generate-id'],
         event: ['list', 'get', 'create', 'update', 'delete'],

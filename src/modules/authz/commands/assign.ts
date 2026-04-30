@@ -14,10 +14,10 @@ export function registerAssignCommands(program: Command): void {
     .option('--expires <iso>', 'Expiration timestamp (ISO 8601)')
     .action(async (userId: string, roleId: string, opts) => {
       try {
-        const body: any = { userId, roleId };
-        if (opts.org) body.organizationId = opts.org;
-        if (opts.expires) body.expiresAt = opts.expires;
-        const res = await http.post<any>('/api/authorization/user-roles', body, { auth: 'admin' });
+        const data: any = { userId, roleId };
+        if (opts.org) data.organizationId = opts.org;
+        if (opts.expires) data.expiresAt = opts.expires;
+        const res = await http.post<any>('/api/authorization/user-roles', { data }, { auth: 'admin' });
         expectOk(res, 'assign');
         pass(`Assigned ${roleId} to ${userId}${opts.org ? ` in org ${opts.org}` : ''}`);
         printResult(res.body.data);

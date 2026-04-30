@@ -149,9 +149,28 @@ numeric id, documentId, or `org_code` interchangeably.
   context. Every subsequent request sends `X-Organization-Id` automatically.
 - `org clear` — Remove the persistent organization context.
 - `org current` — Show the effective context (override > env > impersonation > defaultOrg).
-- `org create -c <code> -n <name> [-d <desc>] [--parent <documentId>] [--type <documentId>] [--level N] [--inactive]` or `--file org.json`.
-- `org update <identifier> [-c] [-n] [-d] [--parent] [--type] [--active true|false]` or `--file patch.json`.
+- `org create -c <code> -n <name> [-d <desc>] [--parent <documentId>] [--type <nameOrDocumentId>] [--level N] [--inactive]` or `--file org.json`.
+- `org update <identifier> [-c] [-n] [-d] [--parent] [--type <nameOrDocumentId>] [--active true|false]` or `--file patch.json`.
 - `org delete <identifier> [-y|--yes]`.
+
+`--type` accepts either an organization-type `documentId` or an existing
+`org_type_name` (case-insensitive, e.g. `region`, `district`, `church`). Names
+are resolved via `/api/organization-types`; ambiguous matches error out and
+ask for the documentId.
+
+Organization types (catalogue used by `--type`):
+
+- `org types list [--page N] [--page-size N]`
+- `org types create -n <name> [-d <description>]` — e.g. `region`, `district`, `church`.
+- `org types delete <nameOrDocumentId> [-y]`
+
+Seed the type catalogue once before creating organizations with `--type`:
+
+```bash
+brchms-authz org types create -n region   -d "Top-level region"
+brchms-authz org types create -n district -d "District under a region"
+brchms-authz org types create -n church   -d "Local church"
+```
 
 Members:
 
@@ -244,7 +263,7 @@ brchms-authz group-member create --person <aliceDocumentId> --group <choirDocume
 
 - `self-test` — Full decision explanation: allowed/reason/applied roles/
   resolved fields/super-principal status.
-- `check` — Thin allow-deny wrapper over `/api/authorization/check-permission`.
+- `check` — Thin allow-deny wrapper over `/api/authorization/check`.
 - `audit` — Tail the authorization audit log.
 - `engine stats` — Role & rule counts.
 

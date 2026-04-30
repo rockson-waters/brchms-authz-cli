@@ -38,6 +38,13 @@ Three regions, two districts each, two churches each (12 churches total).
 Adjust names if you already have orgs. Save the documentIds you'll re-use.
 
 ```text
+# Organization types — seed once if your environment doesn't have them yet.
+# `org create --type <name>` resolves these names via /api/organization-types.
+org types list
+org types create -n region   -d "Top-level region"
+org types create -n district -d "District under a region"
+org types create -n church   -d "Local church"
+
 # Regions
 org create --name "Region North" --type region --code RGN-N
 org create --name "Region South" --type region --code RGN-S
@@ -52,7 +59,7 @@ org create --name "Church N1A" --type church --code CHR-N1A --parent <DST-N1-DOC
 org create --name "Church N1B" --type church --code CHR-N1B --parent <DST-N1-DOC>
 
 # Verify the tree
-org tree
+org tree RGN-N
 org descendants RGN-N
 ```
 

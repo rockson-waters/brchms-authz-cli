@@ -65,6 +65,57 @@ function unwrap(body: any): any {
   return body;
 }
 
+/**
+ * Resolve an organization-type identifier (documentId or org_type_name) to its
+ * documentId. Backend expects a documentId for the `organization_type` field;
+ * users typically pass a friendly name like "region" / "church".
+ */
+async function resolveOrgType(identifier: string): Promise<string> {
+  // Accept obvious documentIds as-is.
+  if (/^[a-z0-9]{20,}$/i.test(identifier)) return identifier;
+
+  // Try exact (case-insensitive) match on org_type_name.
+  const res = await http.get<any>('/api/organization-types', {
+    auth: 'admin',
+    query: {
+      'filters[org_type_name][$eqi]': identifier,
+      'pagination[pageSize]': 5,
+    },
+  });
+  if (res.status >= 200 && res.status < 300) {
+    const arr = res.body?.data || (Array.isArray(res.body) ? res.body : []);
+    if (Array.isArray(arr) && arr.length > 0 && arr[0].documentId) {
+      return arr[0].documentId;
+    }
+  }
+  // Fall back to a contains match in case the user passed e.g. "region" but the
+  // backend stores "Region" / "Regional".
+  const fallback = await http.get<any>('/api/organization-types', {
+    auth: 'admin',
+    query: {
+      'filters[org_type_name][$containsi]': identifier,
+      'pagination[pageSize]': 5,
+    },
+  });
+  if (fallback.status >= 200 && fallback.status < 300) {
+    const arr = fallback.body?.data || (Array.isArray(fallback.body) ? fallback.body : []);
+    if (Array.isArray(arr) && arr.length === 1 && arr[0].documentId) {
+      return arr[0].documentId;
+    }
+    if (Array.isArray(arr) && arr.length > 1) {
+      const names = arr.map((t: any) => t.org_type_name).join(', ');
+      throw new Error(
+        `Ambiguous organization type "${identifier}" — matches: ${names}. ` +
+          'Pass the documentId or a more specific name.'
+      );
+    }
+  }
+  throw new Error(
+    `Organization type not found: "${identifier}". ` +
+      'Pass a documentId or an existing org_type_name (see `org types list`).'
+  );
+}
+
 export function registerOrgCommands(program: Command): void {
   const org = program.command('org').description('List and manage organizations (/api/organizations)');
 
@@ -142,13 +193,19 @@ export function registerOrgCommands(program: Command): void {
         const res = await http.get<any>(`/api/organizations/${documentId}/tree`, { auth: 'admin' });
         expectOk(res);
         const tree = unwrap(res.body);
-        printResult(tree, () => {
+        // Backend returns an array (forest) — normalise to a list of root nodes.
+        const roots: any[] = Array.isArray(tree) ? tree : tree ? [tree] : [];
+        printResult(roots, () => {
+          if (roots.length === 0) {
+            info('(empty tree)');
+            return;
+          }
           const printNode = (node: any, depth = 0) => {
             const prefix = depth === 0 ? '' : '  '.repeat(depth - 1) + '└─ ';
             console.log(`${prefix}${chalk.cyan(node.org_code || '?')}  ${node.org_name || ''}  ${chalk.dim(node.documentId || '')}`);
             for (const child of node.children || []) printNode(child, depth + 1);
           };
-          printNode(tree);
+          for (const root of roots) printNode(root);
         });
       } catch (e: any) { fail(e.message); process.exit(EXIT.CLI_ERROR); }
     });
@@ -246,7 +303,7 @@ export function registerOrgCommands(program: Command): void {
     .option('-n, --name <name>')
     .option('-d, --description <text>')
     .option('--parent <documentId>', 'Parent organization documentId')
-    .option('--type <documentId>', 'Organization type documentId')
+    .option('--type <nameOrDocumentId>', 'Organization type name (e.g. "region") or documentId')
     .option('--level <n>', 'Explicit level (otherwise computed by backend)', (v: string) => parseInt(v, 10))
     .option('--inactive', 'Create as inactive', false)
     .option('--file <file>', 'Path to JSON payload (overrides flags)')
@@ -267,7 +324,7 @@ export function registerOrgCommands(program: Command): void {
             },
           };
           if (opts.parent) body.data.parent = opts.parent;
-          if (opts.type) body.data.organization_type = opts.type;
+          if (opts.type) body.data.organization_type = await resolveOrgType(opts.type);
         }
         const res = await http.post<any>('/api/organizations', body, { auth: 'admin' });
         expectOk(res, 'org create');
@@ -283,7 +340,7 @@ export function registerOrgCommands(program: Command): void {
     .option('-n, --name <name>')
     .option('-d, --description <text>')
     .option('--parent <documentId>')
-    .option('--type <documentId>')
+    .option('--type <nameOrDocumentId>', 'Organization type name or documentId')
     .option('--active <true|false>')
     .option('--file <file>')
     .action(async (identifier: string, opts) => {
@@ -298,7 +355,7 @@ export function registerOrgCommands(program: Command): void {
           if (opts.name !== undefined) data.org_name = opts.name;
           if (opts.description !== undefined) data.description = opts.description;
           if (opts.parent !== undefined) data.parent = opts.parent;
-          if (opts.type !== undefined) data.organization_type = opts.type;
+          if (opts.type !== undefined) data.organization_type = await resolveOrgType(opts.type);
           if (opts.active !== undefined) data.is_active = opts.active === 'true';
           if (Object.keys(data).length === 0) throw new Error('No update fields provided');
           body = { data };
@@ -406,6 +463,70 @@ export function registerOrgCommands(program: Command): void {
           if (isMember) pass(`User ${userId} IS a member of org ${documentId}.`);
           else fail(`User ${userId} is NOT a member of org ${documentId}.`);
         });
+      } catch (e: any) { fail(e.message); process.exit(EXIT.CLI_ERROR); }
+    });
+
+  // ---- Organization types ---------------------------------------------
+
+  const types = org.command('types').description('Manage organization types (/api/organization-types)');
+
+  types.command('list')
+    .description('List organization types')
+    .option('--page <n>', 'Page number', (v: string) => parseInt(v, 10), 1)
+    .option('--page-size <n>', 'Page size', (v: string) => parseInt(v, 10), 50)
+    .action(async (opts) => {
+      try {
+        const res = await http.get<any>('/api/organization-types', {
+          auth: 'admin',
+          query: {
+            'pagination[page]': opts.page,
+            'pagination[pageSize]': opts.pageSize,
+          },
+        });
+        expectOk(res);
+        const rows: any[] = unwrap(res.body) || [];
+        printResult(rows, () => {
+          printTable(
+            ['ID', 'documentId', 'Name', 'Description'],
+            rows.map((t: any) => [t.id, t.documentId, t.org_type_name, t.description || ''])
+          );
+          info(`${rows.length} organization type${rows.length === 1 ? '' : 's'}`);
+        });
+      } catch (e: any) { fail(e.message); process.exit(EXIT.CLI_ERROR); }
+    });
+
+  types.command('create')
+    .description('Create an organization type')
+    .requiredOption('-n, --name <name>', 'org_type_name (e.g. "region", "district", "church")')
+    .option('-d, --description <text>')
+    .action(async (opts) => {
+      try {
+        const body = { data: { org_type_name: opts.name, description: opts.description } };
+        const res = await http.post<any>('/api/organization-types', body, { auth: 'admin' });
+        expectOk(res, 'org types create');
+        const t = unwrap(res.body);
+        pass(`Organization type "${t.org_type_name}" (documentId=${t.documentId}) created.`);
+        printResult(t);
+      } catch (e: any) { fail(e.message); process.exit(EXIT.CLI_ERROR); }
+    });
+
+  types.command('delete <nameOrDocumentId>')
+    .description('Delete an organization type')
+    .option('-y, --yes', 'Skip confirmation prompt')
+    .action(async (identifier: string, opts) => {
+      try {
+        const documentId = await resolveOrgType(identifier);
+        if (!opts.yes) {
+          const { confirm } = await import('@inquirer/prompts');
+          const ok = await confirm({
+            message: `Delete organization type ${identifier} (documentId=${documentId})?`,
+            default: false,
+          });
+          if (!ok) { info('Cancelled.'); return; }
+        }
+        const res = await http.del<any>(`/api/organization-types/${documentId}`, { auth: 'admin' });
+        expectOk(res, 'org types delete');
+        pass(`Organization type ${documentId} deleted.`);
       } catch (e: any) { fail(e.message); process.exit(EXIT.CLI_ERROR); }
     });
 }

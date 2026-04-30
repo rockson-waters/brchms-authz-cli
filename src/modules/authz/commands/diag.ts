@@ -1,5 +1,5 @@
 /**
- * Diagnostic commands: self-test, check-permission, engine stats/refresh.
+ * Diagnostic commands: self-test, check, engine stats/refresh.
  */
 
 import { Command } from 'commander';
@@ -82,7 +82,7 @@ export function registerDiagCommands(program: Command): void {
 
   program
     .command('check')
-    .description('Quick allow/deny check (wraps /api/authorization/check-permission)')
+    .description('Quick allow/deny check (wraps /api/authorization/check)')
     .option('-u, --user <userId>')
     .requiredOption('-e, --entity <entityType>')
     .requiredOption('-a, --action <action>')
@@ -91,7 +91,7 @@ export function registerDiagCommands(program: Command): void {
       try {
         const state = loadState();
         const userId = opts.user || state.adminUser?.documentId;
-        const res = await http.post<any>('/api/authorization/check-permission', {
+        const res = await http.post<any>('/api/authorization/check', {
           userId,
           entityType: opts.entity,
           action: opts.action,
