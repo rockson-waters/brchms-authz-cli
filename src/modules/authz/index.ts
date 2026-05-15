@@ -17,6 +17,7 @@ import { registerScenarioCommands } from './commands/scenario';
 import { registerUserCommands } from './commands/user';
 import { registerOrgCommands } from './commands/org';
 import { registerPersonCommands } from './commands/person';
+import { registerPersonImportBatchCommands } from './commands/person-import-batch';
 import { registerGroupCommands } from './commands/group';
 import { registerEventCommands } from './commands/event';
 import { registerGroupMembershipCommands } from './commands/group-membership';
@@ -37,6 +38,7 @@ export const authzModule: BrchmsModule = {
     registerUserCommands(program);
     registerOrgCommands(program);
     registerPersonCommands(program);
+    registerPersonImportBatchCommands(program);
     registerGroupCommands(program);
     registerEventCommands(program);
     registerGroupMembershipCommands(program);
@@ -54,6 +56,9 @@ export const authzModule: BrchmsModule = {
       '  org members list|add|remove|check <orgIdentifier> ...',
       '  org types list|create|delete   (organization-type catalogue)',
       '  person list|get|create|update|delete',
+      '  person data-quality scan {legacy-prefixes|collisions|phones|duplicates}',
+      '  person data-quality apply {legacy-prefix|resolve-collision|phone-normalize|merge}',
+      '  person-import-batch list|get|rows|approve|commit|discard|create-from-file',
       '  group list|get|create|update|delete|hierarchy|statistics',
       '  event list|get|create|update|delete',
       '  group-member list|get|create|update|delete',
@@ -70,7 +75,8 @@ export const authzModule: BrchmsModule = {
         role: ['list', 'get', 'create', 'update', 'delete'],
         user: ['list', 'get', 'create', 'update', 'delete', 'block', 'unblock', 'search'],
         org: ['list', 'get', 'tree', 'ancestors', 'descendants', 'accessible', 'create', 'update', 'delete', 'members', 'types', 'use', 'clear', 'current'],
-        person: ['list', 'get', 'create', 'update', 'delete'],
+        person: ['list', 'get', 'create', 'update', 'delete', 'data-quality'],
+        'person-import-batch': ['list', 'get', 'create', 'update', 'delete', 'rows', 'approve', 'commit', 'discard', 'create-from-file'],
         group: ['list', 'get', 'create', 'update', 'delete', 'hierarchy', 'statistics', 'generate-id'],
         event: ['list', 'get', 'create', 'update', 'delete'],
         'group-member': ['list', 'get', 'create', 'update', 'delete'],
